@@ -65,7 +65,7 @@ service cloud.firestore {
                     && request.resource.data.title.size() <= 100
                     && request.resource.data.votes == 0;
       // a manager's reset sets the count to zero (with the votes docs deleted in the same batch)
-      allow update: if manager()
+      allow update: if manager() && !isOpen()
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
                     && request.resource.data.votes == 0;
       allow update: if voter() && isOpen()
@@ -94,7 +94,7 @@ service cloud.firestore {
                     && released(resource.data.film);
       allow delete: if voter() && request.auth.uid == uid
                     && released(resource.data.film);
-      allow delete: if manager();
+      allow delete: if manager() && !isOpen(); // a reset, only while the vote is closed
     }
 
     match /filmState/main {

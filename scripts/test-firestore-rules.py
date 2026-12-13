@@ -76,6 +76,9 @@ check('superuser removes the manager', commit([{'delete': f'{D}/filmManagers/dis
 check('removed manager cannot reopen', commit([state(True)], 'discord:66666666666666666'), False)
 print('counts', {f: votes(f) for f in ['f2', 'f3', 'old']}, f'{ok} checks passed')
 assert {f: votes(f) for f in ['f2', 'f3', 'old']} == {'f2': 0, 'f3': 1, 'old': 5}
+check('superuser opens again', commit([state(True)], SU), True)
+check('reset refused while open', commit([{'update': {'name': f'{D}/films/f3', 'fields': {'votes': {'integerValue': '0'}}}, 'updateMask': {'fieldPaths': ['votes']}}, delvote('discord:65')], SU), False)
+check('superuser closes', commit([state(False)], SU), True)
 zero = lambda f: {'update': {'name': f'{D}/films/{f}', 'fields': {'votes': {'integerValue': '0'}}}, 'updateMask': {'fieldPaths': ['votes']}}
 check('superuser resets counts and votes', commit([zero('f3'), zero('old'), delvote('discord:65')], SU), True)
 check('superuser deletes a film', commit([{'delete': f'{D}/films/f2'}], SU), True)
