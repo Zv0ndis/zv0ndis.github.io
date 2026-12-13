@@ -13,7 +13,7 @@ export default defineConfig({
         env: {
             DISCORD_CLIENT_ID: bindings.text("1581760315622690849"),
             // the server whose members may vote
-            DISCORD_GUILD_ID: bindings.text("REPLACE_WITH_DISCORD_SERVER_ID"),
+            DISCORD_GUILD_ID: bindings.text("369526274433089546"),
             // discord-login@semester-a8421: a service account with no roles, it only signs these tokens
             FIREBASE_SA_EMAIL: bindings.text(
                 "discord-login@semester-a8421.iam.gserviceaccount.com",
