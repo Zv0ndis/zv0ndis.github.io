@@ -1919,3 +1919,20 @@ textarea:focus-visible {
     color: var(--mute);
     font-size: 0.9375rem;
 }
+
+/* Film vote: title on the left, vote button on the right. */
+.film-list > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.button-quiet {
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+}
+
+.button-quiet:hover {
+    background: var(--ink);
+    color: var(--paper);
+}
