@@ -39,4 +39,28 @@ moduleScripts:
             <button type="submit" class="button">Přidat</button>
         </form>
     </section>
+
+    <section class="band" data-film-admin hidden>
+        <h2>Správa</h2>
+        <p class="film-auth">
+            <span data-film-state></span>
+            <button type="button" class="button" data-film-toggle></button>
+            <button type="button" class="button button-quiet" data-film-reset>Vynulovat hlasy</button>
+        </p>
+        <div data-film-managers hidden>
+            <h3>Správci</h3>
+            <ul class="rows film-list" data-film-manager-list></ul>
+            <form class="fields" data-film-manager-form>
+                <label class="field"
+                    ><span>Discord ID uživatele</span>
+                    <input type="text" name="id" required inputmode="numeric" pattern="[0-9]{17,20}" autocomplete="off" />
+                </label>
+                <label class="field"
+                    ><span>Jméno</span>
+                    <input type="text" name="name" maxlength="64" autocomplete="off" />
+                </label>
+                <button type="submit" class="button">Přidat správce</button>
+            </form>
+        </div>
+    </section>
 </div>

@@ -5,6 +5,8 @@ rules_version = '2';
 //
 // - films/{id}     : hidden film vote page (/film), { title, votes }
 // - votes/{uid}    : the film a Discord user voted for, { film }; one per Discord account
+// - filmState/main : { open } whether voting is on
+// - filmManagers/{uid} : { name } Discord users who may open, close and reset the vote
 //
 // The config doc is public (the page shows it to everyone). Anyone may list films; a user signed
 // in with Discord may add one with zero votes and hold one vote, moved by exactly one at a time.
@@ -36,6 +38,15 @@ service cloud.firestore {
              // set by the Worker only after Discord confirmed membership of the server
              && request.auth.token.get('guild', '') == '369526274433089546';
     }
+    // The owner's Discord account is always a manager and the only one who names other managers.
+    function superuser() { return voter() && request.auth.uid == 'discord:229319556215078913'; }
+    function manager() {
+      return superuser()
+             || (voter() && exists(/databases/$(database)/documents/filmManagers/$(request.auth.uid)));
+    }
+    // filmState/main.open: managers open and close the vote; while closed nobody votes or adds films.
+    function isOpen() { return get(/databases/$(database)/documents/filmState/main).data.open == true; }
+
     // A film's count moves only together with the voter's own votes/{uid} doc in one batch,
     // so each Discord account holds at most one vote.
     function voteRef() { return /databases/$(database)/documents/votes/$(request.auth.uid); }
@@ -47,13 +58,17 @@ service cloud.firestore {
 
     match /films/{id} {
       allow list: if true;
-      allow create: if voter()
+      allow create: if voter() && isOpen()
                     && request.resource.data.keys().hasOnly(['title', 'votes'])
                     && request.resource.data.title is string
                     && request.resource.data.title.size() > 0
                     && request.resource.data.title.size() <= 100
                     && request.resource.data.votes == 0;
-      allow update: if voter()
+      // a manager's reset sets the count to zero (with the votes docs deleted in the same batch)
+      allow update: if manager()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
+                    && request.resource.data.votes == 0;
+      allow update: if voter() && isOpen()
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
                     && request.resource.data.votes is int
                     && request.resource.data.votes >= 0
@@ -61,11 +76,12 @@ service cloud.firestore {
                          && votedAfter() == id && votedBefore() != id)
                      || (request.resource.data.votes - resource.data.votes == -1
                          && votedBefore() == id && votedAfter() != id));
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || manager();
     }
 
     match /votes/{uid} {
       allow get: if voter() && request.auth.uid == uid;
+      allow list: if manager();
       allow create: if voter() && request.auth.uid == uid
                     && request.resource.data.keys().hasOnly(['film'])
                     && request.resource.data.film is string
@@ -78,6 +94,24 @@ service cloud.firestore {
                     && released(resource.data.film);
       allow delete: if voter() && request.auth.uid == uid
                     && released(resource.data.film);
+      allow delete: if manager();
+    }
+
+    match /filmState/main {
+      allow get: if true;
+      allow write: if manager()
+                   && request.resource.data.keys().hasOnly(['open'])
+                   && request.resource.data.open is bool;
+    }
+
+    match /filmManagers/{uid} {
+      allow read: if manager();
+      allow create: if superuser()
+                    && uid.matches('^discord:[0-9]{17,20}$')
+                    && request.resource.data.keys().hasOnly(['name'])
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() <= 64;
+      allow delete: if superuser();
     }
 
     // Everything else is denied.

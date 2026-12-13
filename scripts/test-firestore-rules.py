@@ -30,6 +30,11 @@ def check(name, got, want):
     good = (got == 200) == want; ok += good
     print(('PASS' if good else 'FAIL'), name, got)
     assert good, name
+def state(open_): return {'update': {'name': f'{D}/filmState/main', 'fields': {'open': {'booleanValue': open_}}}}
+SU = 'discord:229319556215078913'
+check('nobody votes while filmState is missing', commit([film('f0')], 'discord:65'), False)
+check('plain voter cannot open the vote', commit([state(True)], 'discord:65'), False)
+check('superuser opens the vote', commit([state(True)], SU), True)
 check('create film without login is refused', commit([film('f0')]), False)
 check('anonymous Firebase user cannot add a film', commit([film('f0')], 'anon1', provider='anonymous'), False)
 check('custom token with a non-Discord uid cannot add a film', commit([film('f0')], 'YPqsyWcDjySxzGkI7BvpfROrlb92'), False)
@@ -55,5 +60,23 @@ check('A deletes votes doc without -1 refused', commit([inc('f1', 1), setvote('d
 commit([film('old', votes=5)], owner=True)
 check('legacy count cannot be decremented', commit([inc('old', -1)], 'discord:67'), False)
 check('admin-deleted film releases the vote', commit([{'delete': f'{D}/films/f1'}], owner=True) == 200 and commit([inc('f3', 1), setvote('discord:65', 'f3')], 'discord:65'), True)
+def mgr(u, name='m'): return {'update': {'name': f'{D}/filmManagers/{u}', 'fields': {'name': {'stringValue': name}}}, 'currentDocument': {'exists': False}}
+check('voter cannot add a manager', commit([mgr('discord:66666666666666666')], 'discord:65'), False)
+check('superuser adds a manager', commit([mgr('discord:66666666666666666')], SU), True)
+check('manager cannot add another manager', commit([mgr('discord:77777777777777777')], 'discord:66666666666666666'), False)
+check('manager without the server claim is refused', commit([state(False)], 'discord:66666666666666666', guild=None), False)
+check('manager closes the vote', commit([state(False)], 'discord:66666666666666666'), True)
+check('nobody votes while closed', commit([inc('f2', 1), setvote('discord:68', 'f2')], 'discord:68'), False)
+check('nobody adds films while closed', commit([film('f9')], 'discord:68'), False)
+check('manager lists votes', call('GET', f'{D}/votes', uid='discord:66666666666666666'), True)
+check('voter cannot list votes', call('GET', f'{D}/votes', uid='discord:65'), False)
+check('voter cannot zero a count', commit([{'update': {'name': f'{D}/films/old', 'fields': {'votes': {'integerValue': '0'}}}, 'updateMask': {'fieldPaths': ['votes']}}], 'discord:65'), False)
+check('manager cannot set a count to 3', commit([{'update': {'name': f'{D}/films/f3', 'fields': {'votes': {'integerValue': '3'}}}, 'updateMask': {'fieldPaths': ['votes']}}], 'discord:66666666666666666'), False)
+check('superuser removes the manager', commit([{'delete': f'{D}/filmManagers/discord:66666666666666666'}], SU), True)
+check('removed manager cannot reopen', commit([state(True)], 'discord:66666666666666666'), False)
 print('counts', {f: votes(f) for f in ['f2', 'f3', 'old']}, f'{ok} checks passed')
 assert {f: votes(f) for f in ['f2', 'f3', 'old']} == {'f2': 0, 'f3': 1, 'old': 5}
+zero = lambda f: {'update': {'name': f'{D}/films/{f}', 'fields': {'votes': {'integerValue': '0'}}}, 'updateMask': {'fieldPaths': ['votes']}}
+check('superuser resets counts and votes', commit([zero('f3'), zero('old'), delvote('discord:65')], SU), True)
+check('superuser deletes a film', commit([{'delete': f'{D}/films/f2'}], SU), True)
+print(f'{ok} checks passed after reset')

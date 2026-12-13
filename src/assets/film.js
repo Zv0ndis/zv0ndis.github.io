@@ -10,7 +10,10 @@ import {
     collection,
     doc,
     getDoc,
+    getDocs,
     addDoc,
+    setDoc,
+    deleteDoc,
     writeBatch,
     onSnapshot,
     increment,
@@ -32,6 +35,15 @@ const who = document.querySelector("[data-film-who]");
 const login = document.querySelector("[data-film-login]");
 const logout = document.querySelector("[data-film-logout]");
 const addHint = document.querySelector("[data-film-add-hint]");
+const admin = document.querySelector("[data-film-admin]");
+const stateText = document.querySelector("[data-film-state]");
+const toggle = document.querySelector("[data-film-toggle]");
+const reset = document.querySelector("[data-film-reset]");
+const managersBox = document.querySelector("[data-film-managers]");
+const managerList = document.querySelector("[data-film-manager-list]");
+const managerForm = document.querySelector("[data-film-manager-form]");
+// the rules hold the same ID: this account always manages the vote and names other managers
+const SUPERUSER = "discord:229319556215078913";
 
 // One vote per Discord account: /api/discord/login (workers/discord-login) sends the user back
 // with a Firebase custom token for uid "discord:<id>", votes/{uid} holds their film, and the
@@ -41,6 +53,9 @@ let uid = null;
 let voted = null;
 let rows = [];
 let ids = new Set();
+let open = false;
+let isManager = false;
+let stopManagers = null;
 
 const LOGIN_ERRORS = {
     cancelled: "Přihlášení přes Discord bylo zrušené.",
@@ -75,16 +90,54 @@ logout.addEventListener("click", () => signOut(auth));
 onAuthStateChanged(auth, async (user) => {
     uid = null;
     voted = null;
+    isManager = false;
+    stopManagers?.();
+    stopManagers = null;
     // only Discord users can vote; an anonymous user left from the earlier version is signed out
     if (user && !user.uid.startsWith("discord:")) return signOut(auth);
-    const name = user && (await user.getIdTokenResult()).claims.name;
+    const claims = user && (await user.getIdTokenResult()).claims;
+    // a session from before the server check carries no guild claim and the rules refuse it
+    if (user && !claims.guild) {
+        notice = "Přihlaste se prosím znovu.";
+        return signOut(auth);
+    }
+    const name = claims?.name;
     who.textContent = user ? `Přihlášen přes Discord${name ? ` jako ${name}` : ""}.` : notice;
     login.hidden = !!user;
     logout.hidden = !user;
-    form.hidden = !user;
     addHint.hidden = !!user;
     render();
     if (!user) return;
+    isManager =
+        user.uid === SUPERUSER ||
+        (await getDoc(doc(db, "filmManagers", user.uid)).then(
+            (s) => s.exists(),
+            () => false, // a non-manager may not read the list, so the read is refused
+        ));
+    if (user.uid === SUPERUSER)
+        stopManagers = onSnapshot(
+            collection(db, "filmManagers"),
+            (snap) => {
+                managerList.replaceChildren(
+                    ...snap.docs.map((d) => {
+                        const li = document.createElement("li");
+                        const title = document.createElement("span");
+                        title.className = "row-title";
+                        title.textContent = `${d.data().name || "?"} (${d.id.slice(8)})`;
+                        const remove = document.createElement("button");
+                        remove.type = "button";
+                        remove.className = "button button-quiet";
+                        remove.textContent = "Odebrat";
+                        remove.addEventListener("click", () => deleteDoc(d.ref).catch(fail));
+                        li.append(title, remove);
+                        return li;
+                    }),
+                );
+            },
+            fail,
+        );
+    managersBox.hidden = user.uid !== SUPERUSER;
+    render();
     getDoc(doc(db, "votes", user.uid))
         .then((snap) => {
             voted = snap.exists() ? snap.data().film : null;
@@ -97,6 +150,15 @@ onAuthStateChanged(auth, async (user) => {
 const fail = () => {
     status.textContent = "Něco se nepovedlo. Zkuste to znovu.";
 };
+
+onSnapshot(
+    doc(db, "filmState", "main"),
+    (snap) => {
+        open = snap.exists() && snap.data().open === true;
+        render();
+    },
+    fail,
+);
 
 onSnapshot(
     films,
@@ -119,18 +181,81 @@ function render() {
             title.textContent = f.title;
             const button = document.createElement("button");
             button.type = "button";
-            button.disabled = !uid;
+            button.disabled = !uid || !open;
             const mine = voted === f.id;
             button.className = mine ? "button" : "button button-quiet";
             button.setAttribute("aria-pressed", mine);
             button.textContent = `${f.votes} ${mine ? "✓" : "+1"}`;
             button.addEventListener("click", () => vote(f.id));
             li.append(title, button);
+            if (isManager) {
+                const remove = document.createElement("button");
+                remove.type = "button";
+                remove.className = "button button-quiet";
+                remove.textContent = "Smazat";
+                remove.setAttribute("aria-label", `Smazat ${f.title}`);
+                remove.addEventListener("click", () => removeFilm(f));
+                li.append(remove);
+            }
             return li;
         }),
     );
-    status.textContent = rows.length ? "" : "Zatím nic. Přidejte první film.";
+    status.textContent = !open
+        ? "Hlasování je ukončené."
+        : rows.length
+          ? ""
+          : "Zatím nic. Přidejte první film.";
+    form.hidden = !uid || !open;
+    admin.hidden = !isManager;
+    stateText.textContent = open ? "Hlasování je otevřené." : "Hlasování je ukončené.";
+    toggle.textContent = open ? "Ukončit hlasování" : "Zapnout hlasování";
+    reset.disabled = open; // resetting while people vote would leave counts and votes out of step
+    reset.title = open ? "Nejdřív ukončete hlasování." : "";
 }
+
+toggle.addEventListener("click", () =>
+    setDoc(doc(db, "filmState", "main"), { open: !open }).catch(fail),
+);
+
+// Zero every count and delete every vote record; only while voting is closed.
+reset.addEventListener("click", async () => {
+    if (open || !confirm("Vynulovat všechny hlasy? Nejde to vrátit.")) return;
+    try {
+        const votes = await getDocs(collection(db, "votes"));
+        const writes = [
+            ...rows
+                .filter((f) => f.votes !== 0)
+                .map((f) => (b) => b.update(doc(films, f.id), { votes: 0 })),
+            ...votes.docs.map((d) => (b) => b.delete(d.ref)),
+        ];
+        for (let i = 0; i < writes.length; i += 450) {
+            const batch = writeBatch(db);
+            writes.slice(i, i + 450).forEach((w) => w(batch));
+            await batch.commit();
+        }
+        voted = null;
+        render();
+        status.textContent = "Hlasy jsou vynulované.";
+    } catch {
+        fail();
+    }
+});
+
+function removeFilm(f) {
+    if (!confirm(`Smazat „${f.title}“ i s jeho hlasy?`)) return;
+    deleteDoc(doc(films, f.id)).catch(fail);
+}
+
+managerForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const id = managerForm.elements.id.value.trim();
+    if (!/^[0-9]{17,20}$/.test(id)) return;
+    setDoc(doc(db, "filmManagers", `discord:${id}`), {
+        name: managerForm.elements.name.value.trim().slice(0, 64),
+    })
+        .then(() => managerForm.reset())
+        .catch(fail);
+});
 
 function vote(id) {
     if (!uid) return;
