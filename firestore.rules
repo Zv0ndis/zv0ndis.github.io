@@ -3,10 +3,11 @@ rules_version = '2';
 // Data model for the Semester page (project: semester-a8421)
 // - semester/config : single config doc (dates, exam periods)
 //
-// - films/{id}     : hidden film vote page (/film), { title, votes }, one vote per browser
+// - films/{id}     : hidden film vote page (/film), { title, votes }
+// - votes/{uid}    : the film an anonymous user voted for, { film }; one per user
 //
-// The config doc is public (the page shows it to everyone). Anyone may list films, add one
-// with zero votes, or move a film's votes by exactly one.
+// The config doc is public (the page shows it to everyone). Anyone may list films; a signed-in
+// (anonymous) user may add one with zero votes and hold one vote, moved by exactly one at a time.
 // Writes are restricted to the site owner only.
 //
 // Deploy:  npx firebase-tools deploy --only firestore:rules
@@ -25,19 +26,49 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // A film's count moves only together with the voter's own votes/{uid} doc in one batch,
+    // so each signed-in (anonymous) user holds at most one vote. Counts from before this
+    // rule have no votes doc and can no longer be moved.
+    function voteRef() { return /databases/$(database)/documents/votes/$(request.auth.uid); }
+    function filmRef(f) { return /databases/$(database)/documents/films/$(f); }
+    function votedBefore() { return exists(voteRef()) ? get(voteRef()).data.film : ''; }
+    function votedAfter() { return existsAfter(voteRef()) ? getAfter(voteRef()).data.film : ''; }
+    function moved(f, d) { return getAfter(filmRef(f)).data.votes == get(filmRef(f)).data.votes + d; }
+    function released(f) { return !exists(filmRef(f)) || moved(f, -1); }
+
     match /films/{id} {
       allow list: if true;
-      allow create: if request.resource.data.keys().hasOnly(['title', 'votes'])
+      allow create: if request.auth != null
+                    && request.resource.data.keys().hasOnly(['title', 'votes'])
                     && request.resource.data.title is string
                     && request.resource.data.title.size() > 0
                     && request.resource.data.title.size() <= 100
                     && request.resource.data.votes == 0;
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
+      allow update: if request.auth != null
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
                     && request.resource.data.votes is int
                     && request.resource.data.votes >= 0
-                    && (request.resource.data.votes - resource.data.votes == 1
-                        || request.resource.data.votes - resource.data.votes == -1);
+                    && ((request.resource.data.votes - resource.data.votes == 1
+                         && votedAfter() == id && votedBefore() != id)
+                     || (request.resource.data.votes - resource.data.votes == -1
+                         && votedBefore() == id && votedAfter() != id));
       allow delete: if isAdmin();
+    }
+
+    match /votes/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+                    && request.resource.data.keys().hasOnly(['film'])
+                    && request.resource.data.film is string
+                    && moved(request.resource.data.film, 1);
+      allow update: if request.auth != null && request.auth.uid == uid
+                    && request.resource.data.keys().hasOnly(['film'])
+                    && request.resource.data.film is string
+                    && request.resource.data.film != resource.data.film
+                    && moved(request.resource.data.film, 1)
+                    && released(resource.data.film);
+      allow delete: if request.auth != null && request.auth.uid == uid
+                    && released(resource.data.film);
     }
 
     // Everything else is denied.
