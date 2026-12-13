@@ -3,7 +3,7 @@ rules_version = '2';
 // Data model for the Semester page (project: semester-a8421)
 // - semester/config : single config doc (dates, exam periods)
 //
-// - films/{id}     : hidden film vote page (/film), { title, votes }
+// - films/{id}     : hidden film vote page (/film), { title, votes }, one vote per browser
 //
 // The config doc is public (the page shows it to everyone). Anyone may list films, add one
 // with zero votes, or move a film's votes by exactly one.
