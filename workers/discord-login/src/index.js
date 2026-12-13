@@ -81,6 +81,7 @@ async function callback(url, request, env) {
 
     const token = await customToken(env, `discord:${me.id}`, {
         name: String(member.nick || me.global_name || me.username || "").slice(0, 64),
+        guild: env.DISCORD_GUILD_ID,
     });
     return back(
         `discord-token=${token}&n=${cookie[2]}`,
