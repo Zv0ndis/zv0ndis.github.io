@@ -11,7 +11,7 @@ export default defineConfig({
         workersDev: false,
         triggers: [triggers.fetch({ pattern: "zvondis.dev/api/discord/*", zone: "zvondis.dev" })],
         env: {
-            DISCORD_CLIENT_ID: bindings.text("REPLACE_WITH_DISCORD_CLIENT_ID"),
+            DISCORD_CLIENT_ID: bindings.text("1581760315622690849"),
             // discord-login@semester-a8421: a service account with no roles, it only signs these tokens
             FIREBASE_SA_EMAIL: bindings.text(
                 "discord-login@semester-a8421.iam.gserviceaccount.com",
