@@ -5,3 +5,4 @@ graphify-out/
 *.njk
 .impeccable/
 src/assets/vendor/
+.cloudflare/

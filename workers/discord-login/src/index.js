@@ -1,6 +1,8 @@
-// GET /api/discord/login     -> Discord authorize page
+// GET /api/discord/login?n=<nonce> -> Discord authorize page
 // GET /api/discord/callback  -> back to /film#discord-token=<Firebase custom token>
-// The token goes in the URL fragment, so it never reaches a server log; the page signs in with it.
+// The token goes in the URL fragment, so it never reaches a server log. The page signs in with it
+// only when the fragment carries back the nonce it stored before login, so a crafted link cannot
+// sign someone in to another person's account.
 const SITE = "https://zvondis.dev";
 const BACK = `${SITE}/film`;
 const CALLBACK = `${SITE}/api/discord/callback`;
@@ -10,7 +12,7 @@ export default {
     async fetch(request, env) {
         const url = new URL(request.url);
         if (request.method !== "GET") return new Response(null, { status: 405 });
-        if (url.pathname === "/api/discord/login") return login(env);
+        if (url.pathname === "/api/discord/login") return login(url, env);
         if (url.pathname === "/api/discord/callback") {
             try {
                 return await callback(url, request, env);
@@ -23,7 +25,9 @@ export default {
     },
 };
 
-function login(env) {
+function login(url, env) {
+    const nonce = url.searchParams.get("n") || "";
+    if (!/^[0-9a-f]{32}$/.test(nonce)) return back("login-error=state");
     const state = hex(crypto.getRandomValues(new Uint8Array(32)));
     const to = new URL("https://discord.com/oauth2/authorize");
     to.search = new URLSearchParams({
@@ -34,12 +38,15 @@ function login(env) {
         state,
         prompt: "none",
     });
-    return redirect(to, `${STATE}=${state}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`);
+    return redirect(
+        to,
+        `${STATE}=${state}.${nonce}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
+    );
 }
 
 async function callback(url, request, env) {
     const cookie = (request.headers.get("Cookie") || "").match(
-        new RegExp(`${STATE}=([0-9a-f]{64})`),
+        new RegExp(`${STATE}=([0-9a-f]{64})\\.([0-9a-f]{32})`),
     );
     const state = url.searchParams.get("state");
     if (url.searchParams.get("error")) return back("login-error=cancelled");
@@ -71,7 +78,7 @@ async function callback(url, request, env) {
         name: String(me.global_name || me.username || "").slice(0, 64),
     });
     return back(
-        `discord-token=${token}`,
+        `discord-token=${token}&n=${cookie[2]}`,
         `${STATE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
     );
 }

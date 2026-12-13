@@ -52,10 +52,22 @@ let notice = "";
 const hash = new URLSearchParams(location.hash.slice(1));
 if (hash.has("discord-token") || hash.has("login-error")) {
     history.replaceState(null, "", location.pathname + location.search); // keep the token out of history
-    if (hash.has("discord-token"))
+    const nonce = sessionStorage.getItem("discord-nonce");
+    sessionStorage.removeItem("discord-nonce");
+    // only a login this tab started: a crafted link with someone else's token is ignored
+    if (hash.has("discord-token") && nonce && hash.get("n") === nonce)
         signInWithCustomToken(auth, hash.get("discord-token")).catch(fail);
-    else notice = LOGIN_ERRORS[hash.get("login-error")] || LOGIN_ERRORS.server;
+    else notice = LOGIN_ERRORS[hash.get("login-error")] || LOGIN_ERRORS.state;
 }
+
+login.addEventListener("click", (e) => {
+    e.preventDefault();
+    const nonce = [...crypto.getRandomValues(new Uint8Array(16))]
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    sessionStorage.setItem("discord-nonce", nonce);
+    location.assign(`/api/discord/login?n=${nonce}`);
+});
 
 logout.addEventListener("click", () => signOut(auth));
 

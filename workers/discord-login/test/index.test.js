@@ -11,21 +11,29 @@ const env = {
 };
 
 test("login sets a state cookie and sends the user to Discord", async () => {
-    const res = await worker.fetch(new Request("https://zvondis.dev/api/discord/login"), env);
+    const res = await worker.fetch(
+        new Request("https://zvondis.dev/api/discord/login?n=" + "c".repeat(32)),
+        env,
+    );
     const to = new URL(res.headers.get("Location"));
     assert.equal(res.status, 302);
     assert.equal(to.host, "discord.com");
     assert.equal(to.searchParams.get("redirect_uri"), "https://zvondis.dev/api/discord/callback");
     assert.match(
         res.headers.get("Set-Cookie"),
-        new RegExp(`__Host-discord_state=${to.searchParams.get("state")};`),
+        new RegExp(`__Host-discord_state=${to.searchParams.get("state")}\.${"c".repeat(32)};`),
     );
+});
+
+test("login without the page's nonce is refused", async () => {
+    const res = await worker.fetch(new Request("https://zvondis.dev/api/discord/login"), env);
+    assert.equal(res.headers.get("Location"), "https://zvondis.dev/film#login-error=state");
 });
 
 test("callback with a state that does not match the cookie is refused", async () => {
     const res = await worker.fetch(
         new Request("https://zvondis.dev/api/discord/callback?code=c&state=" + "a".repeat(64), {
-            headers: { Cookie: "__Host-discord_state=" + "b".repeat(64) },
+            headers: { Cookie: "__Host-discord_state=" + "b".repeat(64) + "." + "c".repeat(32) },
         }),
         env,
     );
