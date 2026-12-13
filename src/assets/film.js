@@ -47,6 +47,7 @@ const LOGIN_ERRORS = {
     state: "Přihlášení vypršelo. Zkuste to znovu.",
     discord: "Discord přihlášení nepotvrdil. Zkuste to znovu.",
     server: "Přihlášení se nepovedlo. Zkuste to znovu.",
+    member: "Hlasovat mohou jen členové našeho Discord serveru.",
 };
 let notice = "";
 const hash = new URLSearchParams(location.hash.slice(1));

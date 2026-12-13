@@ -33,7 +33,7 @@ function login(url, env) {
     to.search = new URLSearchParams({
         response_type: "code",
         client_id: env.DISCORD_CLIENT_ID,
-        scope: "identify",
+        scope: "identify guilds.members.read",
         redirect_uri: CALLBACK,
         state,
         prompt: "none",
@@ -67,15 +67,20 @@ async function callback(url, request, env) {
     });
     if (!tokenRes.ok) return back("login-error=discord");
     const { access_token } = await tokenRes.json();
-    const meRes = await fetch("https://discord.com/api/users/@me", {
-        headers: { Authorization: `Bearer ${access_token}` },
-    });
-    if (!meRes.ok) return back("login-error=discord");
-    const me = await meRes.json();
+    // Only members of the owner's server may vote; Discord answers 404 for anyone else.
+    if (!/^\d+$/.test(env.DISCORD_GUILD_ID || "")) throw new Error("DISCORD_GUILD_ID is not set");
+    const memberRes = await fetch(
+        `https://discord.com/api/users/@me/guilds/${env.DISCORD_GUILD_ID}/member`,
+        { headers: { Authorization: `Bearer ${access_token}` } },
+    );
+    if (memberRes.status === 404 || memberRes.status === 403) return back("login-error=member");
+    if (!memberRes.ok) return back("login-error=discord");
+    const member = await memberRes.json();
+    const me = member.user || {};
     if (!/^\d+$/.test(me.id || "")) return back("login-error=discord");
 
     const token = await customToken(env, `discord:${me.id}`, {
-        name: String(me.global_name || me.username || "").slice(0, 64),
+        name: String(member.nick || me.global_name || me.username || "").slice(0, 64),
     });
     return back(
         `discord-token=${token}&n=${cookie[2]}`,

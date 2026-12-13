@@ -70,3 +70,26 @@ test("Firebase accepts the custom token", { skip: !process.env.FIREBASE_SA_KEY_F
         body: JSON.stringify({ idToken: r.idToken }),
     });
 });
+
+test("callback refuses a Discord user who is not on the server", async () => {
+    const real = globalThis.fetch;
+    const seen = [];
+    globalThis.fetch = async (url) => {
+        seen.push(String(url));
+        if (String(url).endsWith("/oauth2/token")) return Response.json({ access_token: "t" });
+        return new Response("{}", { status: 404 });
+    };
+    try {
+        const s = "a".repeat(64);
+        const res = await worker.fetch(
+            new Request(`https://zvondis.dev/api/discord/callback?code=c&state=${s}`, {
+                headers: { Cookie: `__Host-discord_state=${s}.${"c".repeat(32)}` },
+            }),
+            { ...env, DISCORD_GUILD_ID: "42" },
+        );
+        assert.equal(res.headers.get("Location"), "https://zvondis.dev/film#login-error=member");
+        assert.equal(seen[1], "https://discord.com/api/users/@me/guilds/42/member");
+    } finally {
+        globalThis.fetch = real;
+    }
+});
