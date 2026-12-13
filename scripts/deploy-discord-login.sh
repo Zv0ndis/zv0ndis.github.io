@@ -16,7 +16,12 @@ grep -q "\"$id\"" "$cfg"
 cd "$repo/workers/discord-login"
 npx cf deploy --secrets-file "$secrets"
 
-loc="$(curl -s -o /dev/null -w '%{redirect_url}' https://zvondis.dev/api/discord/login?n=$(printf %032d 0))"
+# a new route takes a few seconds to reach the edge
+for _ in 1 2 3 4 5 6; do
+    loc="$(curl -s -o /dev/null -w '%{redirect_url}' "https://zvondis.dev/api/discord/login?n=$(printf %032d 0)")"
+    [[ "$loc" == https://discord.com/* ]] && break
+    sleep 10
+done
 [[ "$loc" == https://discord.com/* && "$loc" == *"client_id=$id"* ]] || { echo "Worker check failed: $loc" >&2; exit 1; }
 echo "Worker OK"
 
