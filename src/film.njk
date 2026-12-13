@@ -11,7 +11,14 @@ moduleScripts:
 
 <header class="lead">
     <h1>Jaký film?</h1>
-    <p class="subtitle">Navrhněte film a hlasujte. Každý má jeden hlas, kliknutím na jiný film ho přesunete.</p>
+    <p class="subtitle">
+        Navrhněte film a hlasujte. Každý Discord účet má jeden hlas, kliknutím na jiný film ho přesunete.
+    </p>
+    <p class="film-auth">
+        <span data-film-who></span>
+        <a class="button" href="/api/discord/login" data-film-login>Přihlásit přes Discord</a>
+        <button type="button" class="button button-quiet" data-film-logout hidden>Odhlásit</button>
+    </p>
 </header>
 
 <div class="bands">
@@ -23,7 +30,8 @@ moduleScripts:
 
     <section class="band">
         <h2>Přidat film</h2>
-        <form class="fields" data-film-form>
+        <p data-film-add-hint>Pro přidání filmu a hlasování se přihlaste přes Discord.</p>
+        <form class="fields" data-film-form hidden>
             <label class="field"
                 ><span>Název</span>
                 <input type="text" name="title" required maxlength="100" autocomplete="off" />

@@ -4,10 +4,10 @@ rules_version = '2';
 // - semester/config : single config doc (dates, exam periods)
 //
 // - films/{id}     : hidden film vote page (/film), { title, votes }
-// - votes/{uid}    : the film an anonymous user voted for, { film }; one per user
+// - votes/{uid}    : the film a Discord user voted for, { film }; one per Discord account
 //
-// The config doc is public (the page shows it to everyone). Anyone may list films; a signed-in
-// (anonymous) user may add one with zero votes and hold one vote, moved by exactly one at a time.
+// The config doc is public (the page shows it to everyone). Anyone may list films; a user signed
+// in with Discord may add one with zero votes and hold one vote, moved by exactly one at a time.
 // Writes are restricted to the site owner only.
 //
 // Deploy:  npx firebase-tools deploy --only firestore:rules
@@ -18,7 +18,8 @@ service cloud.firestore {
     // The owner's account, by UID (an email claim alone could be spoofed by another account).
     function isAdmin() {
       return request.auth != null
-             && request.auth.uid == 'YPqsyWcDjySxzGkI7BvpfROrlb92';
+             && request.auth.uid == 'YPqsyWcDjySxzGkI7BvpfROrlb92'
+             && request.auth.token.firebase.sign_in_provider == 'password';
     }
 
     match /semester/config {
@@ -26,9 +27,15 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Voters sign in with Discord: the discord-login Worker (workers/discord-login) mints a
+    // custom token with uid 'discord:<Discord user id>'.
+    function voter() {
+      return request.auth != null
+             && request.auth.token.firebase.sign_in_provider == 'custom'
+             && request.auth.uid.matches('^discord:[0-9]+$');
+    }
     // A film's count moves only together with the voter's own votes/{uid} doc in one batch,
-    // so each signed-in (anonymous) user holds at most one vote. Counts from before this
-    // rule have no votes doc and can no longer be moved.
+    // so each Discord account holds at most one vote.
     function voteRef() { return /databases/$(database)/documents/votes/$(request.auth.uid); }
     function filmRef(f) { return /databases/$(database)/documents/films/$(f); }
     function votedBefore() { return exists(voteRef()) ? get(voteRef()).data.film : ''; }
@@ -38,13 +45,13 @@ service cloud.firestore {
 
     match /films/{id} {
       allow list: if true;
-      allow create: if request.auth != null
+      allow create: if voter()
                     && request.resource.data.keys().hasOnly(['title', 'votes'])
                     && request.resource.data.title is string
                     && request.resource.data.title.size() > 0
                     && request.resource.data.title.size() <= 100
                     && request.resource.data.votes == 0;
-      allow update: if request.auth != null
+      allow update: if voter()
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
                     && request.resource.data.votes is int
                     && request.resource.data.votes >= 0
@@ -56,18 +63,18 @@ service cloud.firestore {
     }
 
     match /votes/{uid} {
-      allow get: if request.auth != null && request.auth.uid == uid;
-      allow create: if request.auth != null && request.auth.uid == uid
+      allow get: if voter() && request.auth.uid == uid;
+      allow create: if voter() && request.auth.uid == uid
                     && request.resource.data.keys().hasOnly(['film'])
                     && request.resource.data.film is string
                     && moved(request.resource.data.film, 1);
-      allow update: if request.auth != null && request.auth.uid == uid
+      allow update: if voter() && request.auth.uid == uid
                     && request.resource.data.keys().hasOnly(['film'])
                     && request.resource.data.film is string
                     && request.resource.data.film != resource.data.film
                     && moved(request.resource.data.film, 1)
                     && released(resource.data.film);
-      allow delete: if request.auth != null && request.auth.uid == uid
+      allow delete: if voter() && request.auth.uid == uid
                     && released(resource.data.film);
     }
 

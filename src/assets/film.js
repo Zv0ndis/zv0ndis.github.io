@@ -1,5 +1,10 @@
 import { initializeApp } from "./vendor/firebase/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "./vendor/firebase/firebase-auth.js";
+import {
+    getAuth,
+    signInWithCustomToken,
+    signOut,
+    onAuthStateChanged,
+} from "./vendor/firebase/firebase-auth.js";
 import {
     getFirestore,
     collection,
@@ -23,20 +28,50 @@ const films = collection(db, "films");
 const list = document.querySelector("[data-film-list]");
 const status = document.querySelector("[data-film-status]");
 const form = document.querySelector("[data-film-form]");
+const who = document.querySelector("[data-film-who]");
+const login = document.querySelector("[data-film-login]");
+const logout = document.querySelector("[data-film-logout]");
+const addHint = document.querySelector("[data-film-add-hint]");
 
-// One vote per anonymous user: votes/{uid} holds the film, and the rules only let a count move
-// together with that doc. shortcut: a private window is a new user, a real login would stop that.
+// One vote per Discord account: /api/discord/login (workers/discord-login) sends the user back
+// with a Firebase custom token for uid "discord:<id>", votes/{uid} holds their film, and the
+// rules only let a count move together with that doc.
 localStorage.removeItem("film-vote"); // the old per-browser marker, no longer used
 let uid = null;
 let voted = null;
 let rows = [];
 let ids = new Set();
 
-onAuthStateChanged(auth, (user) => {
-    if (!user) {
-        signInAnonymously(auth).catch(fail);
-        return;
-    }
+const LOGIN_ERRORS = {
+    cancelled: "Přihlášení přes Discord bylo zrušené.",
+    state: "Přihlášení vypršelo. Zkuste to znovu.",
+    discord: "Discord přihlášení nepotvrdil. Zkuste to znovu.",
+    server: "Přihlášení se nepovedlo. Zkuste to znovu.",
+};
+let notice = "";
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.has("discord-token") || hash.has("login-error")) {
+    history.replaceState(null, "", location.pathname + location.search); // keep the token out of history
+    if (hash.has("discord-token"))
+        signInWithCustomToken(auth, hash.get("discord-token")).catch(fail);
+    else notice = LOGIN_ERRORS[hash.get("login-error")] || LOGIN_ERRORS.server;
+}
+
+logout.addEventListener("click", () => signOut(auth));
+
+onAuthStateChanged(auth, async (user) => {
+    uid = null;
+    voted = null;
+    // only Discord users can vote; an anonymous user left from the earlier version is signed out
+    if (user && !user.uid.startsWith("discord:")) return signOut(auth);
+    const name = user && (await user.getIdTokenResult()).claims.name;
+    who.textContent = user ? `Přihlášen přes Discord${name ? ` jako ${name}` : ""}.` : notice;
+    login.hidden = !!user;
+    logout.hidden = !user;
+    form.hidden = !user;
+    addHint.hidden = !!user;
+    render();
+    if (!user) return;
     getDoc(doc(db, "votes", user.uid))
         .then((snap) => {
             voted = snap.exists() ? snap.data().film : null;
