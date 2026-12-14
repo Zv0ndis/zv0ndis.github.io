@@ -13,6 +13,8 @@
     --rule: #d9dadc; /* decorative hairlines only */
     --field: #7a7d83; /* input borders, 3.95:1 on paper */
     --accent: #1637e0; /* 7.57:1 on paper, both directions */
+    --rose: #c8102e; /* Home bit art only: rose petals and leaves before the heart */
+    --leaf: #2e7d32;
 
     --font: "Archivo", "Helvetica Neue", helvetica, arial, sans-serif;
 
@@ -46,6 +48,8 @@
         --rule: #2b2d31;
         --field: #7d8087; /* 4.94:1 on paper */
         --accent: #8c9eff; /* 7.87:1 on paper, both directions */
+        --rose: #ff6b81;
+        --leaf: #6fcf7f;
         --player-mute: #595c62;
         --player-track: #d9dadc;
         --shade-0: 0.22;
@@ -65,6 +69,8 @@
     --rule: #2b2d31;
     --field: #7d8087; /* 4.94:1 on paper */
     --accent: #8c9eff; /* 7.87:1 on paper, both directions */
+    --rose: #ff6b81;
+    --leaf: #6fcf7f;
     --player-mute: #595c62;
     --player-track: #d9dadc;
     --shade-0: 0.22;
@@ -871,7 +877,7 @@ h1 {
    CV
    ========================================================================= */
 
-/* Home: rotating 0/1 heart (heart.js) beside the intro on wide screens, below it otherwise. */
+/* Home: 0/1 roses blooming into a rotating heart (heart.js) beside the intro on wide screens, below it otherwise. */
 .heart {
     margin: 32px 0 0;
     color: var(--accent);
@@ -881,6 +887,14 @@ h1 {
     letter-spacing: 0.02em;
     user-select: none;
     overflow: hidden;
+}
+
+.heart .r {
+    color: var(--rose);
+}
+
+.heart .g {
+    color: var(--leaf);
 }
 
 .heart .s0,

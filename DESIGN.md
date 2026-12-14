@@ -196,7 +196,7 @@ Each page has a 1200x630 PNG card per language in `src/assets/og/` (og:image, tw
 - **Body** (400, 17px, line-height 1.55, fills its column): everything people read.
 - **Label** (700, 15px): band names in the rail, nav, field labels.
 - **Meta** (400, 13 to 15px, mute): fact labels, dates, row details.
-- **Bit art** (system monospace, 400): only the 0/1 drawings, the Home heart (`.heart`) and the art beside page headings (`.art`). They are pictures made of characters, so every cell, spaces included, must be the same width; Archivo's spaces are narrower than its digits and would break the grid. Never used for text people read.
+- **Bit art** (system monospace, 400): only the 0/1 drawings, the Home heart (`.heart`) and the art beside page headings (`.art`). On Home, red (`--rose`) and green (`--leaf`) roses bloom first and dissolve into the blue heart; these two colours are used nowhere else. They are pictures made of characters, so every cell, spaces included, must be the same width; Archivo's spaces are narrower than its digits and would break the grid. Never used for text people read.
 
 ### Named Rules
 
